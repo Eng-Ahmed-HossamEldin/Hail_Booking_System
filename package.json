@@ -1,0 +1,26 @@
+{
+  "name": "hail-booking-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hail Hunting & Shooting Simulation Center Booking System (Arabic RTL) — Node.js + Express 5 + SQL Server",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "db:init": "node src/db/init.js",
+    "db:seed": "node src/db/seed.js",
+    "db:reset": "node src/db/init.js --reset",
+    "db:backup": "node src/scripts/backup.js",
+    "test:verify": "node src/scripts/verify.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "express-session": "^1.18.1",
+    "msnodesqlv8": "^6.3.1",
+    "mssql": "^12.8.9"
+  }
+}
