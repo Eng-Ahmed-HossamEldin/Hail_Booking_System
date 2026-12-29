@@ -1,4 +1,4 @@
-// Safe DOM builder cloned from HR3 reference — avoids innerHTML to prevent XSS!
+// Safe DOM builder — avoids innerHTML to prevent XSS!
 const SVG_PATHS = {
   target: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', 'M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12z', 'M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'],
   calendar: ['M3 6h18v15H3z', 'M16 3v4', 'M8 3v4', 'M3 11h18'],

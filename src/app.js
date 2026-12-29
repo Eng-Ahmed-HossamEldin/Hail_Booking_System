@@ -49,7 +49,7 @@ function createApp() {
     res.status(404).json({ error: 'المسار المطلوب غير موجود.' });
   });
 
-  // Static Frontend (Vanilla HTML/CSS/ES Modules — matching D:\HR3 reference)
+  // Static Frontend (Vanilla HTML/CSS/ES Modules)
   app.use(express.static(path.join(config.rootDir, 'public')));
 
   // Clean page aliases

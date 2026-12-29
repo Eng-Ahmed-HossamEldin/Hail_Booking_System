@@ -1,4 +1,4 @@
-/* Design System adapted from HR Assessment Project (D:\HR3) for Arabic RTL Booking System */
+/* Design System for Arabic RTL Booking System */
 :root {
   --bg: #f5f5f7;
   --surface: #ffffff;
@@ -230,7 +230,7 @@ h3 {
   max-width: 48rem;
 }
 
-/* Hairline Metrics Strip (identical to HR3) */
+/* Hairline Metrics Strip */
 .metrics-strip {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -721,7 +721,7 @@ button.compact,
   color: var(--text-secondary);
 }
 
-/* Dark Summary / Confirmation Banner (HR3 Signature!) */
+/* Dark Summary / Confirmation Banner */
 .dark-banner {
   background: #1d1d1f;
   color: #f5f5f7;
@@ -803,7 +803,7 @@ tr:last-child td {
   border-bottom: 0;
 }
 
-/* List divider rows (HR3 style) */
+/* List divider rows */
 .section-list {
   list-style: none;
   padding: 0;
@@ -856,7 +856,7 @@ tr:last-child td {
   color: var(--text);
 }
 
-/* Login Shell (HR3 Style + Demo Portal Cards) */
+/* Login Shell + Demo Portal Cards */
 .login-shell {
   min-height: 100vh;
   display: flex;
