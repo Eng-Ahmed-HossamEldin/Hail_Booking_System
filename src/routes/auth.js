@@ -17,17 +17,31 @@ router.get('/demo-accounts', (req, res) => {
     portals: [
       {
         role: 'admin',
-        title_ar: 'بوابة مدير النظام (Admin)',
-        description_ar: 'صلاحيات كاملة: القاعات، الأسعار وإظهارها، جدول العمل والفترات، الإغلاقات، المدد، التصدير، سجل التعديلات، والنسخ الاحتياطي.',
+        title_ar: 'مدير النظام 1 (Admin)',
+        description_ar: 'صلاحيات كاملة: القاعات، الأسعار، جدول العمل، الإغلاقات، التصدير، سجل التعديلات، والنسخ الاحتياطي.',
         email: 'admin@hail-sim.sa',
         password: 'Admin@123',
       },
       {
+        role: 'admin',
+        title_ar: 'مدير النظام 2 (Admin)',
+        description_ar: 'حساب أدمن إضافي بصلاحيات كاملة لاختبار الإدارة والمراجعة بالتوازي.',
+        email: 'admin2@hail-sim.sa',
+        password: 'Admin@456',
+      },
+      {
         role: 'reception',
-        title_ar: 'بوابة موظف الاستقبال (Reception)',
-        description_ar: 'الجدول اليومي لكل قاعة، الحجز المباشر، تسجيل الوصول والدخول والانتهاء، تحديث حالة القاعة، ملفات العملاء، والتنبيهات.',
+        title_ar: 'موظف الاستقبال 1 (Reception)',
+        description_ar: 'الجدول اليومي، الحجز المباشر، تسجيل الوصول والدخول والانتهاء، ملفات العملاء، والتنبيهات.',
         email: 'reception@hail-sim.sa',
         password: 'Recep@123',
+      },
+      {
+        role: 'reception',
+        title_ar: 'موظف الاستقبال 2 (Reception)',
+        description_ar: 'حساب استقبال إضافي لاختبار الورديات والتعامل المتزامن مع الحجوزات.',
+        email: 'reception2@hail-sim.sa',
+        password: 'Recep@456',
       },
     ],
     customer_portal: {

@@ -5,44 +5,48 @@ const { todayInRiyadh, addDaysToDateStr, minutesToTimeStr, dateTimeFromParts } =
 async function seedDatabase() {
   const pool = await getPool();
 
-  // 1. Seed Staff Users (Admin + Reception)
-  const usersCount = (await pool.request().query('SELECT COUNT(*) AS cnt FROM dbo.users')).recordset[0].cnt;
+  // 1. Seed Staff Users (2 Admin + 2 Reception — customers do NOT need accounts!)
+  const demoStaff = [
+    { full_name: 'فيصل الشمري', email: 'admin@hail-sim.sa', password: 'Admin@123', role: 'admin' },
+    { full_name: 'نورة القحطاني', email: 'admin2@hail-sim.sa', password: 'Admin@456', role: 'admin' },
+    { full_name: 'سارة العتيبي', email: 'reception@hail-sim.sa', password: 'Recep@123', role: 'reception' },
+    { full_name: 'خالد المطيري', email: 'reception2@hail-sim.sa', password: 'Recep@456', role: 'reception' },
+  ];
+
   let adminId;
   let receptionId;
+  let createdStaffCount = 0;
 
-  if (usersCount === 0) {
-    const adminHash = await bcrypt.hash('Admin@123', 10);
-    const recepHash = await bcrypt.hash('Recep@123', 10);
+  for (const s of demoStaff) {
+    const existingUser = (await pool.request()
+      .input('email', sql.NVarChar(180), s.email)
+      .query('SELECT id, role FROM dbo.users WHERE LOWER(email) = LOWER(@email)')).recordset[0];
 
-    const r1 = await pool.request()
-      .input('full_name', sql.NVarChar(120), 'فيصل الشمري')
-      .input('email', sql.NVarChar(180), 'admin@hail-sim.sa')
-      .input('password_hash', sql.NVarChar(255), adminHash)
-      .input('role', sql.VarChar(20), 'admin')
-      .query(`
-        INSERT INTO dbo.users (full_name, email, password_hash, role)
-        OUTPUT INSERTED.id
-        VALUES (@full_name, @email, @password_hash, @role)
-      `);
-    adminId = r1.recordset[0].id;
+    let userId;
+    if (existingUser) {
+      userId = existingUser.id;
+    } else {
+      const hash = await bcrypt.hash(s.password, 10);
+      const inserted = await pool.request()
+        .input('full_name', sql.NVarChar(120), s.full_name)
+        .input('email', sql.NVarChar(180), s.email)
+        .input('password_hash', sql.NVarChar(255), hash)
+        .input('role', sql.VarChar(20), s.role)
+        .query(`
+          INSERT INTO dbo.users (full_name, email, password_hash, role)
+          OUTPUT INSERTED.id
+          VALUES (@full_name, @email, @password_hash, @role)
+        `);
+      userId = inserted.recordset[0].id;
+      createdStaffCount += 1;
+    }
 
-    const r2 = await pool.request()
-      .input('full_name', sql.NVarChar(120), 'سارة العتيبي')
-      .input('email', sql.NVarChar(180), 'reception@hail-sim.sa')
-      .input('password_hash', sql.NVarChar(255), recepHash)
-      .input('role', sql.VarChar(20), 'reception')
-      .query(`
-        INSERT INTO dbo.users (full_name, email, password_hash, role)
-        OUTPUT INSERTED.id
-        VALUES (@full_name, @email, @password_hash, @role)
-      `);
-    receptionId = r2.recordset[0].id;
+    if (!adminId && s.role === 'admin') adminId = userId;
+    if (!receptionId && s.role === 'reception') receptionId = userId;
+  }
 
-    console.log('[SEED] Created staff accounts (admin@hail-sim.sa, reception@hail-sim.sa)');
-  } else {
-    const users = (await pool.request().query('SELECT id, role FROM dbo.users ORDER BY id')).recordset;
-    adminId = users.find((u) => u.role === 'admin')?.id || users[0]?.id;
-    receptionId = users.find((u) => u.role === 'reception')?.id || adminId;
+  if (createdStaffCount > 0) {
+    console.log(`[SEED] Created ${createdStaffCount} staff account(s).`);
   }
 
   // 2. Seed System Settings (singleton id=1)
