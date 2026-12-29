@@ -1,6 +1,5 @@
 import { apiRequest } from './api.js';
 import { createEl, makeButton, makeIcon, buildNotice } from './dom.js';
-import { ROLE_AR } from './constants.js';
 import { renderOpsSchedule } from './opsSchedule.js';
 import { renderOpsBookings } from './opsBookings.js';
 import { renderOpsCustomers } from './opsCustomers.js';
@@ -87,7 +86,7 @@ function renderTopbar() {
       createEl(
         'div',
         { className: 'user-actions' },
-        createEl('span', { className: 'user-pill' }, createEl('strong', {}, state.user.full_name), ` · ${ROLE_AR[state.user.role] || state.user.role}`),
+        createEl('span', { className: 'user-pill' }, createEl('strong', {}, state.user.full_name), ` · ${isAdmin ? 'أدمن' : 'استقبال'}`),
         publicLink,
         logoutBtn
       )

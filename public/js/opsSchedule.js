@@ -2,7 +2,8 @@ import { apiRequest, formatCurrency, formatWaitMinutes, formatDateTimeShort } fr
 import { createEl, makeButton, buildHero, buildMetricsStrip, buildNotice, openModal } from './dom.js';
 import { BOOKING_STATUS_AR, HALL_STATUS_AR, COUNTRY_CODES, ID_TYPE_AR } from './constants.js';
 
-function openWalkInModal(ctx, schedule, prefill = {}) {
+async function openWalkInModal(ctx, schedule, prefill = {}) {
+  const cfg = await apiRequest('/api/public/config').catch(() => ({}));
   const hallSel = createEl(
     'select',
     { value: prefill.hall_id || schedule.halls[0]?.id || '' },
@@ -70,8 +71,14 @@ function openWalkInModal(ctx, schedule, prefill = {}) {
       createEl('div', { className: 'grid-2' }, createEl('label', { className: 'field-label' }, 'وقت البداية', timeIn), createEl('label', { className: 'field-label' }, 'عدد اللاعبين', playersSel)),
       createEl('label', { className: 'field-label' }, 'تفاصيل اللاعبَين (اختياري)', reasonIn),
       createEl('div', { className: 'grid-2' }, createEl('label', { className: 'field-label' }, 'اسم العميل *', nameIn), createEl('label', { className: 'field-label' }, 'الهاتف *', createEl('div', { className: 'phone-group' }, ccSel, phoneIn))),
-      createEl('div', { className: 'grid-2' }, createEl('label', { className: 'field-label' }, 'البريد الإلكتروني', emailIn), createEl('label', { className: 'field-label' }, 'السن', ageIn)),
-      createEl('div', { className: 'grid-2' }, createEl('label', { className: 'field-label' }, 'نوع الهوية', idTypeSel), createEl('label', { className: 'field-label' }, 'رقم الهوية', idNumIn)),
+      createEl('div', { className: 'grid-2' },
+        createEl('label', { className: 'field-label' }, createEl('span', {}, 'البريد الإلكتروني ', cfg.require_email ? createEl('span', { className: 'req-star' }, '*') : '(اختياري)'), emailIn),
+        createEl('label', { className: 'field-label' }, createEl('span', {}, 'السن ', cfg.require_age ? createEl('span', { className: 'req-star' }, '*') : '(اختياري)'), ageIn)
+      ),
+      createEl('div', { className: 'grid-2' },
+        createEl('label', { className: 'field-label' }, createEl('span', {}, 'نوع الهوية ', cfg.require_id_document ? createEl('span', { className: 'req-star' }, '*') : '(اختياري)'), idTypeSel),
+        createEl('label', { className: 'field-label' }, createEl('span', {}, 'رقم الهوية ', cfg.require_id_document ? createEl('span', { className: 'req-star' }, '*') : '(اختياري)'), idNumIn)
+      ),
       createEl('label', { className: 'checkbox-row' }, mktChk, createEl('span', {}, 'موافقة العميل على استقبال العروض والخصومات (غير محددة مسبقًا)')),
       errEl,
       createEl('div', { className: 'action-row' }, createEl('button', { type: 'submit' }, 'تأكيد الحجز المباشر'))
@@ -152,7 +159,7 @@ export async function renderOpsSchedule(ctx, summary) {
           createEl('span', { className: 'badge neutral', dir: 'ltr' }, b.booking_code),
           ' ',
           createEl('span', { className: `badge ${b.status}` }, BOOKING_STATUS_AR[b.status]),
-          createEl('div', { className: 'small muted' }, `${b.player_count === 2 ? 'لاعبان' : 'لاعب واحد'} · ${b.customer_phone} · ${formatCurrency(b.price_snapshot)}`)
+          createEl('div', { className: 'small muted' }, `${b.player_count === 2 ? 'لاعبان' : 'لاعب واحد'} · `, createEl('span', { className: 'ltr-inline' }, b.customer_phone), ` · ${formatCurrency(b.price_snapshot)}`)
         );
         const actions = [];
         if (b.status === 'confirmed') {

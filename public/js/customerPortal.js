@@ -30,6 +30,9 @@ const state = {
   reviewMode: false,
   confirmation: null,
   feedback: null,
+  lookupCode: '',
+  lookupCountryCode: '+966',
+  lookupPhone: '',
   lookupResult: null,
   lookupError: null,
 };
@@ -75,21 +78,21 @@ function renderTopbar() {
 function renderLiveBoard() {
   if (!state.live) return null;
   const hallCards = state.live.halls.map((h) => {
-    const statusClass = h.live_status;
+    const statusKey = h.display_status || h.live_status;
     const priceRow = state.config?.show_prices
       ? createEl('div', { className: 'small muted tabular' }, `لاعب واحد: ${formatCurrency(h.price_1_player)} · لاعبان: ${formatCurrency(h.price_2_players)}`)
       : createEl('div', { className: 'small muted' }, 'الأسعار عند الوصول أو التواصل مع الاستقبال');
 
     return createEl(
       'div',
-      { className: `panel accent-right ${statusClass === 'available' ? 'green' : statusClass === 'out_of_service' ? 'danger' : ''}`, style: 'margin:0; padding:1rem 1.1rem;' },
+      { className: `panel accent-right ${statusKey === 'available' ? 'green' : statusKey === 'out_of_service' ? 'danger' : statusKey === 'closed_now' ? 'muted' : ''}`, style: 'margin:0; padding:1rem 1.1rem;' },
       createEl(
         'div',
         { className: 'card-head' },
         createEl('strong', {}, h.name_ar),
-        createEl('span', { className: `badge ${statusClass}` }, HALL_STATUS_AR[statusClass] || statusClass)
+        createEl('span', { className: `badge ${statusKey}` }, HALL_STATUS_AR[statusKey] || statusKey)
       ),
-      createEl('div', { className: 'small mt-1' }, `الانتظار التقديري: `, createEl('strong', { className: 'tabular' }, formatWaitMinutes(h.estimated_wait_minutes))),
+      createEl('div', { className: 'small mt-1' }, h.outside_hours ? 'الحالة: ' : 'الانتظار التقديري: ', createEl('strong', { className: 'tabular' }, h.outside_hours ? (h.next_available_slot ? `يفتح ${h.next_available_slot.start_time}` : 'مغلق حاليًا') : formatWaitMinutes(h.estimated_wait_minutes))),
       createEl('div', { className: 'small muted' }, h.wait_note_ar),
       priceRow
     );
@@ -380,7 +383,7 @@ function renderStep4() {
       ['وقت التجربة (حائل)', `${state.selectedSlot.start_time} – ${state.selectedSlot.end_time}`],
       ['عدد اللاعبين', state.playerCount === 2 ? `لاعبان معًا (${state.twoPlayerReason || 'مناسبة/سباق'})` : 'لاعب واحد (قاعة حصرية)'],
       ['الاسم الكامل', c.full_name],
-      ['رقم الهاتف', `${c.phone_country_code} ${c.phone_local}`],
+      ['رقم الهاتف', createEl('span', { className: 'ltr-inline' }, `${c.phone_country_code} ${c.phone_local}`)],
       ['البريد الإلكتروني', c.email || '—'],
       ['السن', c.age || '—'],
       ['الهوية', c.id_number ? `${ID_TYPE_AR[c.id_type]} — ${c.id_number}` : '—'],
@@ -487,10 +490,37 @@ function renderStep4() {
     'form',
     {
       className: 'stack',
+      noValidate: true,
       onsubmit: (e) => {
         e.preventDefault();
-        if (!c.full_name.trim() || !c.phone_local.trim()) {
-          state.feedback = { type: 'error', message: 'الاسم الكامل ورقم الهاتف إلزاميان.' };
+        const nameTrim = c.full_name.trim();
+        if (nameTrim.length < 2) {
+          state.feedback = { type: 'error', message: 'الاسم الكامل إلزامي (حرفان على الأقل).' };
+          return render();
+        }
+        const digits = String(c.phone_local || '').replace(/[^\d]/g, '').replace(/^0+/, '');
+        if (digits.length < 7 || digits.length > 13) {
+          state.feedback = { type: 'error', message: 'يرجى إدخال رقم هاتف صحيح (7 إلى 13 رقمًا).' };
+          return render();
+        }
+        if (c.phone_country_code === '+966' && (digits.length !== 9 || !digits.startsWith('5'))) {
+          state.feedback = { type: 'error', message: 'رقم الجوال السعودي يجب أن يتكون من 9 أرقام تبدأ بـ 5 (مثال: 501234567).' };
+          return render();
+        }
+        if (cfg.require_email && !c.email.trim()) {
+          state.feedback = { type: 'error', message: 'البريد الإلكتروني مطلوب حسب إعدادات المركز الحالية.' };
+          return render();
+        }
+        if (c.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c.email.trim())) {
+          state.feedback = { type: 'error', message: 'صيغة البريد الإلكتروني غير صحيحة.' };
+          return render();
+        }
+        if (cfg.require_age && !String(c.age).trim()) {
+          state.feedback = { type: 'error', message: 'حقل السن مطلوب حسب إعدادات المركز الحالية.' };
+          return render();
+        }
+        if (cfg.require_id_document && (!c.id_type || !c.id_number.trim())) {
+          state.feedback = { type: 'error', message: 'نوع ورقم الهوية مطلوبان حسب إعدادات المركز الحالية.' };
           return render();
         }
         state.feedback = null;
@@ -595,29 +625,49 @@ function renderStep5() {
 }
 
 function renderLookupTab() {
-  const codeIn = createEl('input', { type: 'text', dir: 'ltr', placeholder: 'مثال: HL-20261227-0001', required: true });
+  const codeIn = createEl('input', {
+    type: 'text',
+    dir: 'ltr',
+    value: state.lookupCode,
+    placeholder: 'مثال: HL-20261227-0001',
+    oninput: (e) => { state.lookupCode = e.target.value; },
+  });
   const ccSel = createEl(
     'select',
-    { value: '+966' },
-    ...COUNTRY_CODES.map((x) => createEl('option', { value: x.code }, x.label))
+    {
+      value: state.lookupCountryCode,
+      onchange: (e) => { state.lookupCountryCode = e.target.value; },
+    },
+    ...COUNTRY_CODES.map((x) => createEl('option', { value: x.code, selected: x.code === state.lookupCountryCode }, x.label))
   );
-  const phoneIn = createEl('input', { type: 'tel', dir: 'ltr', placeholder: '501234567', required: true });
+  const phoneIn = createEl('input', {
+    type: 'tel',
+    dir: 'ltr',
+    value: state.lookupPhone,
+    placeholder: '501234567',
+    oninput: (e) => { state.lookupPhone = e.target.value; },
+  });
 
   const form = createEl(
     'form',
     {
       className: 'stack',
+      noValidate: true,
       onsubmit: async (e) => {
         e.preventDefault();
         state.lookupError = null;
         state.lookupResult = null;
+        if (!state.lookupCode.trim() || !state.lookupPhone.trim()) {
+          state.lookupError = 'يرجى إدخال رقم الحجز ورقم الهاتف المسجل.';
+          return render();
+        }
         try {
           const res = await apiRequest('/api/public/bookings/lookup', {
             method: 'POST',
             body: {
-              booking_code: codeIn.value,
-              phone_country_code: ccSel.value,
-              phone_local: phoneIn.value,
+              booking_code: state.lookupCode,
+              phone_country_code: state.lookupCountryCode,
+              phone_local: state.lookupPhone,
             },
           });
           state.lookupResult = res.booking;

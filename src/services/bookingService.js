@@ -22,16 +22,52 @@ const { ValidationError, ConflictError, NotFoundError } = require('../utils/http
 
 const ACTIVE_STATUS_LIST = "('confirmed', 'arrived', 'in_progress', 'completed')";
 const ALLOWED_STATUS_TRANSITIONS = new Set(['confirmed', 'arrived', 'in_progress', 'completed', 'cancelled', 'no_show']);
+const STATUS_TRANSITION_MAP = {
+  confirmed: new Set(['arrived', 'in_progress', 'cancelled', 'no_show']),
+  arrived: new Set(['in_progress', 'completed', 'cancelled', 'no_show']),
+  in_progress: new Set(['completed', 'cancelled']),
+  completed: new Set([]),
+  cancelled: new Set([]),
+  no_show: new Set([]),
+};
+const STATUS_LABEL_AR = {
+  confirmed: 'مؤكد',
+  arrived: 'وصل',
+  in_progress: 'جارٍ التنفيذ',
+  completed: 'مكتمل',
+  cancelled: 'ملغى',
+  no_show: 'لم يحضر',
+};
+
+async function acquireAppLock(transaction, resource, timeoutMs = 8000) {
+  const res = await new sql.Request(transaction)
+    .input('res', sql.NVarChar(255), resource)
+    .input('timeout', sql.Int, timeoutMs)
+    .query(`
+      DECLARE @rc INT;
+      EXEC @rc = sp_getapplock
+        @Resource = @res,
+        @LockMode = 'Exclusive',
+        @LockOwner = 'Transaction',
+        @LockTimeout = @timeout;
+      SELECT @rc AS rc;
+    `);
+  const rc = Number(res.recordset?.[0]?.rc ?? -999);
+  if (rc < 0) {
+    throw new ConflictError('تزامن عدد كبير من طلبات الحجز على القاعة نفسها في اللحظة نفسها، يرجى المحاولة مرة أخرى.');
+  }
+}
 
 async function generateBookingCode(transaction, bookingDateStr) {
   const compact = bookingDateStr.replace(/-/g, '');
+  await acquireAppLock(transaction, `hail_booking_code_${compact}`, 8000);
   const prefix = `HL-${compact}-`;
   const req = new sql.Request(transaction);
   const rows = (await req
     .input('prefix', sql.VarChar(20), `${prefix}%`)
     .query(`
       SELECT booking_code
-      FROM dbo.bookings WITH (UPDLOCK, HOLDLOCK)
+      FROM dbo.bookings
       WHERE booking_code LIKE @prefix
     `)).recordset;
 
@@ -210,9 +246,12 @@ async function createBooking(payload, { source = 'online', actor = null } = {}) 
 
   const pool = await getPool();
   const tx = new sql.Transaction(pool);
-  await tx.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
+  await tx.begin(sql.ISOLATION_LEVEL.READ_COMMITTED);
 
   try {
+    // Queue concurrent bookings for the SAME hall cleanly (zero deadlocks, fast FIFO execution)
+    await acquireAppLock(tx, `hail_booking_hall_${hallId}`, 10000);
+
     const settings = await getSystemSettings(tx);
     const sessionMin = Number(settings.session_duration_minutes);
     const prepMin = Number(settings.prep_duration_minutes);
@@ -312,7 +351,7 @@ async function createBooking(payload, { source = 'online', actor = null } = {}) 
   } catch (err) {
     try { await tx.rollback(); } catch { /* ignore */ }
     const sqlNum = err?.number || err?.originalError?.number;
-    if (sqlNum === 2601 || sqlNum === 2627 || sqlNum === 1205) {
+    if (sqlNum === 2601 || sqlNum === 2627 || sqlNum === 1205 || sqlNum === 1222 || err?.code === 'ETIMEOUT') {
       throw new ConflictError('عذرًا، لم يعد هذا الموعد متاحًا؛ فقد تم تأكيد حجز آخر في اللحظة نفسها.');
     }
     throw err;
@@ -417,6 +456,18 @@ async function updateBookingStatus(bookingId, newStatus, actor, notes = null) {
     .query('SELECT * FROM dbo.bookings WHERE id = @id')).recordset[0];
   if (!existing) throw new NotFoundError('الحجز غير موجود.');
 
+  if (existing.status === newStatus) {
+    const rows = await listBookings({ search: existing.booking_code });
+    return rows.find((r) => r.id === existing.id);
+  }
+
+  const allowedNext = STATUS_TRANSITION_MAP[existing.status];
+  if (!allowedNext || !allowedNext.has(newStatus)) {
+    throw new ConflictError(
+      `لا يمكن تغيير حالة الحجز من «${STATUS_LABEL_AR[existing.status] || existing.status}» إلى «${STATUS_LABEL_AR[newStatus] || newStatus}».`
+    );
+  }
+
   const nowStr = getRiyadhParts().dateTimeSql;
   let arrivedAt = formatSqlDateTime(existing.arrived_at);
   let actualStartAt = formatSqlDateTime(existing.actual_start_at);
@@ -484,13 +535,20 @@ async function updateBookingStatus(bookingId, newStatus, actor, notes = null) {
 async function modifyBooking(bookingId, payload, actor) {
   const pool = await getPool();
   const tx = new sql.Transaction(pool);
-  await tx.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
+  await tx.begin(sql.ISOLATION_LEVEL.READ_COMMITTED);
 
   try {
+    const targetHallHint = payload.hall_id != null ? Number(payload.hall_id) : null;
+    if (targetHallHint && Number.isInteger(targetHallHint)) {
+      await acquireAppLock(tx, `hail_booking_hall_${targetHallHint}`, 10000);
+    }
     const existing = (await new sql.Request(tx)
       .input('id', sql.Int, Number(bookingId))
-      .query('SELECT * FROM dbo.bookings WITH (UPDLOCK, HOLDLOCK) WHERE id = @id')).recordset[0];
+      .query('SELECT * FROM dbo.bookings WHERE id = @id')).recordset[0];
     if (!existing) throw new NotFoundError('الحجز غير موجود.');
+    if (targetHallHint !== existing.hall_id) {
+      await acquireAppLock(tx, `hail_booking_hall_${existing.hall_id}`, 10000);
+    }
 
     const settings = await getSystemSettings(tx);
     const hallId = payload.hall_id != null ? Number(payload.hall_id) : existing.hall_id;
@@ -588,6 +646,10 @@ async function modifyBooking(bookingId, payload, actor) {
     return list.find((r) => r.id === existing.id);
   } catch (err) {
     try { await tx.rollback(); } catch { /* ignore */ }
+    const sqlNum = err?.number || err?.originalError?.number;
+    if (sqlNum === 2601 || sqlNum === 2627 || sqlNum === 1205 || sqlNum === 1222 || err?.code === 'ETIMEOUT') {
+      throw new ConflictError('عذرًا، تعارض تعديل الحجز مع طلب آخر في اللحظة نفسها، يرجى المحاولة مرة أخرى.');
+    }
     throw err;
   }
 }

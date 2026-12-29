@@ -132,7 +132,7 @@ export async function renderOpsCustomers(ctx) {
     createEl(
       'div',
       { className: 'card-head mt-1' },
-      createEl('div', { className: 'action-row' }, createEl('label', { className: 'field-label', style: 'display:flex; align-items:center; gap:0.4rem;' }, 'آخر زيارة من:', lvFromIn), createEl('button', { type: 'submit', className: 'compact' }, 'تصفية'), makeButton('إعادة ضبط', () => { custFilter = { search: '', experience: '', consent: '', last_visit_from: '', last_visit_to: '' }; ctx.refresh(); }, 'secondary compact')),
+      createEl('div', { className: 'action-row' }, createEl('label', { className: 'field-label nowrap', style: 'display:flex; align-items:center; gap:0.4rem;' }, 'آخر زيارة من:', lvFromIn), createEl('button', { type: 'submit', className: 'compact' }, 'تصفية'), makeButton('إعادة ضبط', () => { custFilter = { search: '', experience: '', consent: '', last_visit_from: '', last_visit_to: '' }; ctx.refresh(); }, 'secondary compact')),
       exportBtn
     )
   );

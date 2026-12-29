@@ -90,6 +90,7 @@ async function init() {
     const fillBtn = makeButton('تعبئة الحقول فقط', () => {
       emailIn.value = p.email;
       passIn.value = p.password;
+      errorNode.textContent = '';
     }, 'secondary compact');
 
     return createEl(

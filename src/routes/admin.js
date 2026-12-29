@@ -383,7 +383,7 @@ router.get('/customers/export-marketing', asyncHandler(async (req, res) => {
     action: 'MARKETING_EXPORT',
     entityType: 'customer',
     entityId: null,
-    summaryAr: `تصدير قائمة العملاء الموافقين على العروض (${count} عميل) — بدون بيانات الهوية.`,
+    summaryAr: `تصدير قائمة العملاء الموافقين على العروض (${count} ${count >= 3 && count <= 10 ? 'عملاء' : 'عميل'}) — بدون بيانات الهوية.`,
   });
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="hail-marketing-consented.csv"`);

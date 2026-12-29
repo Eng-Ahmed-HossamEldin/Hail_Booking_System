@@ -155,7 +155,7 @@ export async function renderOpsBookings(ctx) {
         createEl('div', {}, `بدء: ${b.actual_start_at ? formatDateTimeShort(b.actual_start_at).slice(11) : '—'}`),
         createEl('div', {}, `نهاية: ${b.actual_end_at ? formatDateTimeShort(b.actual_end_at).slice(11) : '—'}`)
       ),
-      createEl('td', { className: 'tabular' }, formatCurrency(b.price_snapshot)),
+      createEl('td', { className: 'tabular nowrap' }, formatCurrency(b.price_snapshot)),
       createEl('td', {}, createEl('div', { className: 'action-row' }, ...actions))
     );
   });

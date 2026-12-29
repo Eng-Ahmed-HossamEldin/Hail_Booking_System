@@ -7,21 +7,34 @@ const {
   formatSqlTime,
   sqlDateTimeToEpochMinutes,
   timeStrToMinutes,
+  dayOfWeekFromDateStr,
 } = require('./timeService');
 
 // Compute live estimated wait time per hall based on:
 // - actual manual live hall status (available / busy / prep / out_of_service)
 // - active in-progress/arrived bookings + prep duration
-// - next available slot (remembering: hall "available now" does NOT mean bookable if next booking conflicts!)
+// - whether center is currently inside an active working shift!
 async function getLiveHallsWaitStatus() {
   const pool = await getPool();
   const settings = await getSystemSettings();
   const nowParts = getRiyadhParts();
   const nowEpochMin = sqlDateTimeToEpochMinutes(nowParts.dateTimeSql);
+  const dow = dayOfWeekFromDateStr(nowParts.dateStr);
 
   const halls = (await pool.request().query(`
     SELECT * FROM dbo.halls WHERE is_active = 1 ORDER BY sort_order, id
   `)).recordset;
+
+  const shiftsToday = (await pool.request()
+    .input('dow', sql.TinyInt, dow)
+    .query('SELECT start_time, end_time FROM dbo.working_hours WHERE day_of_week = @dow AND is_active = 1 ORDER BY start_time')
+  ).recordset;
+
+  const isOpenNow = shiftsToday.some((s) => {
+    const startMin = timeStrToMinutes(s.start_time);
+    const endMin = timeStrToMinutes(s.end_time);
+    return nowParts.minutesOfDay >= startMin && nowParts.minutesOfDay < endMin;
+  });
 
   const todayBookings = (await pool.request()
     .input('bdate', sql.VarChar(10), nowParts.dateStr)
@@ -46,6 +59,7 @@ async function getLiveHallsWaitStatus() {
 
     let waitMinutes = 0;
     let waitNote = 'جاهزة للحجز في أقرب موعد متاح';
+    let outsideHours = false;
 
     if (hall.live_status === 'out_of_service') {
       waitMinutes = null;
@@ -70,13 +84,19 @@ async function getLiveHallsWaitStatus() {
       }
       waitNote = 'جارٍ تجهيز القاعة للجلسة التالية';
     } else {
-      // available right now — check if an upcoming booking is within the next cycle!
-      if (nextSlot) {
+      // available right now — check if center is currently open!
+      if (!isOpenNow) {
+        outsideHours = true;
+        waitMinutes = null;
+        waitNote = nextSlot
+          ? `خارج أوقات العمل الآن — يبدأ أقرب موعد متاح اليوم الساعة ${nextSlot.start_time}`
+          : 'خارج أوقات العمل حاليًا — يمكنك الحجز مسبقًا ليوم آخر';
+      } else if (nextSlot) {
         const diff = timeStrToMinutes(nextSlot.start_time) - nowParts.minutesOfDay;
         waitMinutes = diff > 0 ? diff : 0;
         waitNote = waitMinutes === 0
           ? 'متاحة الآن ولا يوجد تعارض قريب'
-          : `متاحة الآن، وأقرب موعد متاح للحجز يبدأ ${nextSlot.start_time}`;
+          : `أقرب موعد متاح للحجز يبدأ ${nextSlot.start_time}`;
       } else {
         waitMinutes = null;
         waitNote = 'لا توجد مواعيد متبقية متاحة اليوم';
@@ -89,6 +109,8 @@ async function getLiveHallsWaitStatus() {
       name_ar: hall.name_ar,
       experience_type: hall.experience_type,
       live_status: hall.live_status,
+      display_status: outsideHours ? 'closed_now' : hall.live_status,
+      outside_hours: outsideHours,
       live_status_updated_at: formatSqlDateTime(hall.live_status_updated_at),
       price_1_player: settings.show_prices ? Number(hall.price_1_player) : null,
       price_2_players: settings.show_prices ? Number(hall.price_2_players) : null,
@@ -111,6 +133,7 @@ async function getLiveHallsWaitStatus() {
   return {
     timezone: settings.timezone,
     last_updated_at: nowParts.dateTimeSql,
+    is_open_now: isOpenNow,
     show_prices: settings.show_prices,
     session_duration_minutes: sessionMin,
     prep_duration_minutes: prepMin,

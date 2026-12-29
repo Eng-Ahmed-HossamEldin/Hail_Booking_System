@@ -54,6 +54,14 @@ function errorMiddleware(err, req, res, next) {
     });
   }
 
+  // Malformed JSON body (Express body-parser SyntaxError)
+  if (err?.type === 'entity.parse.failed' || (err instanceof SyntaxError && (err.status === 400 || err.statusCode === 400))) {
+    return res.status(400).json({
+      error: 'صيغة البيانات المرسلة (JSON) غير صالحة.',
+      code: 'INVALID_JSON',
+    });
+  }
+
   // SQL Server unique constraint / index violation (2601, 2627)
   const sqlNum = err?.number || err?.originalError?.number;
   if (sqlNum === 2601 || sqlNum === 2627) {
@@ -63,11 +71,11 @@ function errorMiddleware(err, req, res, next) {
     });
   }
 
-  // SQL Server deadlock (1205)
-  if (sqlNum === 1205) {
+  // SQL Server deadlock (1205) / lock timeout (1222) / ODBC query timeout
+  if (sqlNum === 1205 || sqlNum === 1222 || err?.code === 'ETIMEOUT') {
     return res.status(409).json({
       error: 'تزامن طلب حجز آخر في اللحظة نفسها، يرجى المحاولة مرة أخرى.',
-      code: 'DEADLOCK_RETRY',
+      code: 'CONCURRENCY_RETRY',
     });
   }
 

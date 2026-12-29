@@ -2,14 +2,18 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const { sql, getPool } = require('../db/connection');
 const { asyncHandler, ValidationError, UnauthorizedError } = require('../utils/http');
+const config = require('../config');
 const { logAudit } = require('../services/auditService');
 const { requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
 
-// Demo portal accounts for reviewer convenience (explicitly requested for demo login screen)
+// Demo portal accounts for reviewer convenience (disabled automatically when NODE_ENV=production)
 router.get('/demo-accounts', (req, res) => {
-  res.json({
+  if (config.nodeEnv === 'production') {
+    return res.status(404).json({ error: 'غير متوفر في بيئة الإنتاج.' });
+  }
+  return res.json({
     portals: [
       {
         role: 'admin',

@@ -12,6 +12,7 @@ export const HALL_STATUS_AR = {
   busy: 'مشغولة',
   prep: 'تجهيز',
   out_of_service: 'خارج الخدمة',
+  closed_now: 'خارج أوقات العمل',
 };
 
 export const EXPERIENCE_AR = {

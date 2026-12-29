@@ -144,7 +144,7 @@ export async function renderAdminSystem(ctx) {
       )
     ),
     createEl('section', { className: 'panel mt-2' },
-      createEl('h2', {}, `سجل التعديلات (آخر ${logs.length} عملية)`),
+      createEl('h2', {}, `سجل التعديلات (آخر ${logs.length} ${logs.length >= 3 && logs.length <= 10 ? 'عمليات' : 'عملية'})`),
       createEl('div', { className: 'table-wrap' },
         createEl('table', {},
           createEl('thead', {}, createEl('tr', {}, createEl('th', {}, 'التاريخ'), createEl('th', {}, 'المنفّذ'), createEl('th', {}, 'الإجراء'), createEl('th', {}, 'التفاصيل'))),

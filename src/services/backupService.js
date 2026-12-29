@@ -175,6 +175,9 @@ async function restoreFromJsonSnapshot(fileName, actor = null) {
   await tx.begin();
 
   try {
+    // Detach backup_records FK referencing dbo.users before deleting users
+    await new sql.Request(tx).query('UPDATE dbo.backup_records SET created_by = NULL WHERE created_by IS NOT NULL');
+
     // Delete in reverse FK order
     const deleteOrder = [
       'audit_logs',
@@ -206,7 +209,7 @@ async function restoreFromJsonSnapshot(fileName, actor = null) {
         const req = new sql.Request(tx);
         const placeholders = cols.map((col, idx) => {
           const val = row[col];
-          const pName = `p${idx}`;
+          const pName = `v_${idx}`;
           if (val === null || val === undefined) {
             req.input(pName, sql.NVarChar(sql.MAX), null);
           } else if (typeof val === 'boolean') {

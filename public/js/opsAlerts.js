@@ -41,7 +41,7 @@ export async function renderOpsAlerts(ctx) {
       createEl(
         'div',
         { className: 'card-head' },
-        createEl('div', {}, createEl('strong', { dir: 'ltr' }, a.booking_code), ` · ${a.hall_name} · ${a.customer_name} (${a.customer_phone})`),
+        createEl('div', {}, createEl('strong', { className: 'ltr-inline' }, a.booking_code), ` · ${a.hall_name} · ${a.customer_name} (`, createEl('span', { className: 'ltr-inline' }, a.customer_phone), ')'),
         createEl('span', { className: `badge ${a.is_resolved ? 'green' : 'danger'}` }, a.is_resolved ? 'تمت المعالجة' : 'يحتاج متابعة')
       ),
       createEl('p', { style: 'margin:0.55rem 0 0;' }, a.message_ar),
